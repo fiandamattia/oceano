@@ -251,6 +251,10 @@ namespace SpaceDiscretization
     void vmult_lax_friedrichs_stabilization(
       LinearAlgebra::distributed::Vector<Number>                    &dst,
       const LinearAlgebra::distributed::Vector<Number> &src) const;
+
+    double compute_cell_transport_speed(
+      const LinearAlgebra::distributed::Vector<Number>        &solution_height,
+      const LinearAlgebra::distributed::Vector<Number>        &solution_discharge) const;
     
     void
     perform_stage_hydro(
@@ -273,6 +277,7 @@ namespace SpaceDiscretization
     using Base::model;
 
     using Base::data_quadrature_cell_0;
+    using Base::data_quadrature_cell_1;
     using Base::data_quadrature_cell_2;
     using Base::data_quadrature_face;
     using Base::data_quadrature_boundary;
@@ -893,7 +898,6 @@ namespace SpaceDiscretization
             inverse.apply(inverse_jxw, dim, phi_discharge.begin_dof_values(),
               phi_discharge.begin_dof_values());
           }
-        // !! ATTENZIONE: L'ELSE VA ANCORA CORRETTO PER IL CASO DRY
         else // Index 0: degree-zero element, typically used for dry cells in the hp strategy,
              // using the lumped inverse mass matrix (exact for degree zero).
           {
@@ -1622,6 +1626,127 @@ template <int dim, int n_tra, int degree, int n_points_1d>
                 true,
                 MatrixFree<dim, Number>::DataAccessOnFaces::values, // access the face values of the dst
                 MatrixFree<dim, Number>::DataAccessOnFaces::values); // access the face values of the src
+  }
+
+  // This final function of the OceanoOperator class is used to estimate the
+  // transport speed, scaled by the mesh size, that is relevant for setting
+  // the time step size in the explicit time integrator. In the shallow water
+  // equations, there are two speeds of transport, namely the convective
+  // velocity $\mathbf{u}$ and the propagation of sound waves with sound
+  // speed $c = \sqrt{g h}$ relative to the medium moving at
+  // velocity $\mathbf u$.
+  //
+  // In the formula for the time step size, we are interested not by
+  // these absolute speeds, but by the amount of time it takes for
+  // information to cross a single cell. For information transported along with
+  // the medium, $\mathbf u$ is scaled by the mesh size,
+  // so an estimate of the maximal velocity can be obtained by computing
+  // $\|J^{-\mathrm T} \mathbf{u}\|_\infty$, where $J$ is the Jacobian of the
+  // transformation from real to the reference domain. Note that
+  // FEEvaluationBase::inverse_jacobian() returns the inverse and transpose
+  // Jacobian, representing the metric term from real to reference
+  // coordinates, so we do not need to transpose it again. We store this limit
+  // in the variable `convective_limit` in the code below.
+  //
+  // The sound propagation is isotropic, so we need to take mesh sizes in any
+  // direction into account. The appropriate mesh size scaling is then given
+  // by the minimal singular value of $J$ or, equivalently, the maximal
+  // singular value of $J^{-1}$. Note that one could approximate this quantity
+  // by the minimal distance between vertices of a cell when ignoring curved
+  // cells. To get the maximal singular value of the Jacobian, the general
+  // strategy would be some LAPACK function. Since all we need here is an
+  // estimate, we can avoid the hassle of decomposing a tensor of
+  // VectorizedArray numbers into several matrices and go into an (expensive)
+  // eigenvalue function without vectorization, and instead use a few
+  // iterations (five in the code below) of the power method applied to
+  // $J^{-1}J^{-\mathrm T}$. The speed of convergence of this method depends
+  // on the ratio of the largest to the next largest eigenvalue and the
+  // initial guess, which is the vector of all ones. This might suggest that
+  // we get slow convergence on cells close to a cube shape where all
+  // lengths are almost the same. However, this slow convergence means that
+  // the result will sit between the two largest singular values, which both
+  // are close to the maximal value anyway. In all other cases, convergence
+  // will be quick. Thus, we can merely hardcode 5 iterations here and be
+  // confident that the result is good.
+  //
+  // We use the same quadrature used for the mass matrix, the Gauss-Lobatto
+  // $r+2$ points which compute the CFL condition that assure positivity of
+  // the water depth.
+  template <int dim, int n_tra, int degree, int n_points_1d>
+  double OceanoOperatorSemiImplicit<dim, n_tra, degree, n_points_1d>::compute_cell_transport_speed(
+    const LinearAlgebra::distributed::Vector<Number> &solution_height,
+    const LinearAlgebra::distributed::Vector<Number> &solution_discharge) const
+  {
+    TimerOutput::Scope t(timer, "compute transport speed");
+    Number             max_transport = 0;
+    unsigned int dummy = 0;
+
+    data.template cell_loop<unsigned int, std::vector<LinearAlgebra::distributed::Vector<Number>>>(
+        [&](const MatrixFree<dim, Number> &,
+            unsigned int &,
+            const std::vector<LinearAlgebra::distributed::Vector<Number>> &src,
+            const std::pair<unsigned int, unsigned int>                   &cell_range) {
+
+          FEEvaluation<dim, -1, degree + 2, 1, Number> phi_height(data, cell_range, 0, 1);
+          FEEvaluation<dim, -1, degree + 2, dim, Number> phi_discharge(data, cell_range, 1, 1);
+
+          for (unsigned int cell = cell_range.first; cell < cell_range.second; ++cell)
+            {
+              phi_height.reinit(cell);
+              phi_height.gather_evaluate(src[0], EvaluationFlags::values);
+              phi_discharge.reinit(cell);
+              phi_discharge.gather_evaluate(src[1], EvaluationFlags::values);
+              VectorizedArray<Number> local_max = 0.;
+              for (unsigned int q = 0; q < phi_height.n_q_points; ++q)
+                {
+                  const auto zq = phi_height.get_value(q);
+                  const auto qq = phi_discharge.get_value(q);
+                  const auto zb_q = data_quadrature_cell_1.get_data(cell, q);
+                  const auto velocity = model.template velocity<dim>(zq, qq, zb_q);
+
+                  const auto inverse_jacobian = phi_height.inverse_jacobian(q);
+                  const auto convective_speed = inverse_jacobian * velocity;
+                  VectorizedArray<Number> convective_limit = 0.;
+                  for (unsigned int d = 0; d < dim; ++d)
+                    convective_limit =
+                      std::max(convective_limit, std::abs(convective_speed[d]));
+
+                  //const auto speed_of_sound =
+                  //  std::sqrt(model.square_wavespeed(zq, zb_q));
+                  const auto speed_of_sound = 0.;
+                  Tensor<1, dim, VectorizedArray<Number>> eigenvector;
+                  for (unsigned int d = 0; d < dim; ++d)
+                    eigenvector[d] = 1.;
+                  for (unsigned int i = 0; i < 5; ++i)
+                    {
+                      eigenvector = transpose(inverse_jacobian) *
+                                    (inverse_jacobian * eigenvector);
+                      VectorizedArray<Number> eigenvector_norm = 0.;
+                      for (unsigned int d = 0; d < dim; ++d)
+                        eigenvector_norm =
+                          std::max(eigenvector_norm, std::abs(eigenvector[d]));
+                      eigenvector /= eigenvector_norm;
+                    }
+                  const auto jac_times_ev   = inverse_jacobian * eigenvector;
+                  const auto max_eigenvalue = std::sqrt(
+                    (jac_times_ev * jac_times_ev) / (eigenvector * eigenvector));
+                  local_max =
+                    std::max(local_max,
+                             max_eigenvalue * speed_of_sound + convective_limit);
+                }
+
+              // Similarly to the previous function, we must make sure to accumulate
+              // speed only on the valid cells of a cell batch.
+              for (unsigned int v = 0; v < data.n_active_entries_per_cell_batch(cell);++v)
+                max_transport = std::max(max_transport, local_max[v]);
+            }
+        },
+        dummy,
+        {solution_height, solution_discharge});
+
+    max_transport = Utilities::MPI::max(max_transport, MPI_COMM_WORLD);
+
+    return max_transport;
   }
 
   // For an implicit-explicit (IMEX) scheme, the right-hand side must be
@@ -2679,7 +2804,7 @@ template <int dim, int n_tra, int degree, int n_points_1d>
     const unsigned int n_stages = vec_ki_height.size()-1; // -1 because the code consider one stage more
     // Check whether the current RK stage requires an implicit solve,
     // i.e., whether the diagonal implicit coefficient dt * a_tilde_ll is nonzero.
-    const bool is_last_stage_implicit = factor_matrix > 0.;
+    // const bool is_last_stage_implicit = factor_matrix > 0.;
     // const bool is_last_stage_implicit = true;
     {
       // After updating the current time, we compute the current residuals.

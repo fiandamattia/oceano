@@ -36,17 +36,17 @@
 
 // First come the numerics. The following preprocessor select the time integrator. For
 // now we have coded general explicit schemes that belong to the family of Runge-Kutta scheme.
-#define TIMEINTEGRATOR_EXPLICITRUNGEKUTTA
-#undef  TIMEINTEGRATOR_ADDITIVERUNGEKUTTA
+#undef TIMEINTEGRATOR_EXPLICITRUNGEKUTTA
+#define  TIMEINTEGRATOR_ADDITIVERUNGEKUTTA
 
 // Than it comes the space discretization based on Discontinuous Galerkin. Different
 // combinations are possible: an explicit scheme, a scheme with implicit friction or a
 // semi-implicit scheme. Note that the space discretization should match the time
 // discretization, e.g. the explicit space implementation must go with the explicit time
 // discretization:
-#define  SPACEDISCRETIZATION_EXPLICIT
+#undef  SPACEDISCRETIZATION_EXPLICIT
 #undef SPACEDISCRETIZATION_IMPLICITFRICTION
-#undef  SPACEDISCRETIZATION_SEMIIMPLICIT
+#define  SPACEDISCRETIZATION_SEMIIMPLICIT
 // The numerical flux (Riemann solver) at the faces between cells. For this
 // program, we have implemented a modified variant of the Lax--Friedrichs
 // flux and the Harten--Lax--van Leer (HLL) flux:
@@ -251,7 +251,7 @@ namespace Problem
   // Next off is the choice of the time integrator scheme: please check the time integrator
   // class to see the list of all possible time integrators:
 #if defined TIMEINTEGRATOR_EXPLICITRUNGEKUTTA
-  constexpr TimeIntegrator::ExplicitRungeKuttaScheme rk_scheme = TimeIntegrator::stage_3_order_3;
+  constexpr TimeIntegrator::ExplicitRungeKuttaScheme rk_scheme = TimeIntegrator::stage_1_order_1;
 #elif defined TIMEINTEGRATOR_ADDITIVERUNGEKUTTA
   constexpr TimeIntegrator::AdditiveRungeKuttaScheme rk_scheme = TimeIntegrator::stage_1_order_1;
 #endif
@@ -1571,9 +1571,19 @@ namespace Problem
     min_vertex_distance =
       Utilities::MPI::min(min_vertex_distance, MPI_COMM_WORLD);
 
-    time_step = courant_number  /
-      oceano_operator.compute_cell_transport_speed(solution_height,
-                                                   solution_discharge);
+    //time_step = courant_number  /
+    //  oceano_operator.compute_cell_transport_speed(solution_height,
+    //                                               solution_discharge);
+    
+    const double dt_initial = 0.05;
+
+    double transport_speed = oceano_operator.compute_cell_transport_speed(solution_height,
+                                                                            solution_discharge);
+
+    double dt_max = dt_initial;
+    
+    time_step = std::min(courant_number / transport_speed, dt_max);
+
     pcout << "Time step size: " << time_step
           << ", initial minimal h: " << min_vertex_distance
           << ", initial transport scaling: "
@@ -1617,12 +1627,21 @@ namespace Problem
       {
         ++timestep_number;
 
-        if (timestep_number % 5 == 0)
-          time_step =
-            courant_number /
-            Utilities::truncate_to_n_digits(
-              oceano_operator.compute_cell_transport_speed(solution_height,
-                                                           solution_discharge), 3);
+        // if (timestep_number % 5 == 0)
+        if (true)
+          //time_step =
+          //  courant_number /
+          //  Utilities::truncate_to_n_digits(
+          //      oceano_operator.compute_cell_transport_speed(solution_height,
+          //                                                   solution_discharge), 3);
+          {
+          transport_speed = Utilities::truncate_to_n_digits(oceano_operator.compute_cell_transport_speed(solution_height,
+                                                                            solution_discharge), 3);
+
+          //dt_max = dt_initial * timestep_number / 10.0;
+          //dt_max = 0.012;
+          time_step = std::min(courant_number / transport_speed, dt_max);
+          }
 
         {
           TimerOutput::Scope t(timer, "rk time stepping total");
