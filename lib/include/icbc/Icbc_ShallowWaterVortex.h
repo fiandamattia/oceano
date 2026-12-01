@@ -40,11 +40,16 @@ namespace ICBC
   // is the same provided in the last reference for the degree of smoothness $p=2$.
   // Other iterative corrections to improve the vortex smoothness and
   // test higher then third order schemes can be readily implemented.
+#undef  ICBC_SHALLOWWATERVORTEX_REGULARITYP1
+#define ICBC_SHALLOWWATERVORTEX_REGULARITYP2
+  // We use the vortex test to inspect the implementation of two different types of boundary
+  // conditions for the channel. At the left/right ends we may impose either a supersonic
+  // inflow/outflow or periodic boundary conditions.
+#define ICBC_SHALLOWWATERVORTEX_INFLOWOUTFLOW
+#undef  ICBC_SHALLOWWATERVORTEX_PERIODIC
   //
   // Additionally you can add a tracer which is initalized as a linear function
   // of $y$.
-#undef  ICBC_SHALLOWWATERVORTEX_REGULARITYP1
-#define ICBC_SHALLOWWATERVORTEX_REGULARITYP2
 
   using namespace dealii;
 
@@ -231,7 +236,8 @@ namespace ICBC
   // Dirichlet boundary conditions (inflow) are specified on the left boundary of the domain.
   // The right boundary is for outflow. Top and bottom boundaries are wall. Please note that,
   // for the vortex parameters given above, the flow is supercritical and the choice of
-  // boundary conditions seems appropriate.
+  // boundary conditions seems appropriate. As an alternative, inflow/outflow can be
+  // replaced by periodic boundary conditions.
   template <int dim, int n_vars>
   class Ic : public ExactSolution<dim, n_vars>
   {
@@ -254,20 +260,28 @@ namespace ICBC
     {}
     ~BcShallowWaterVortex() = default;
 
-    void set_boundary_conditions() override;
+    void set_boundary_conditions(
+      parallel::distributed::Triangulation<dim> &tri) override;
 
   private:
     ParameterHandler &prm;
   };
 
   template <int dim, int n_vars>
-  void BcShallowWaterVortex<dim, n_vars>::set_boundary_conditions()
+  void BcShallowWaterVortex<dim, n_vars>::set_boundary_conditions(
+    parallel::distributed::Triangulation<dim> &tri)
   {
+#if   defined ICBC_SHALLOWWATERVORTEX_INFLOWOUTFLOW
+    (void) tri;
     this->set_supercritical_inflow_boundary(
       1, std::make_unique<ExactSolution<dim, n_vars>>(0, prm));
     this->set_supercritical_outflow_boundary(
       2, std::make_unique<ExactSolution<dim, n_vars>>(0, prm));
-
+#elif defined ICBC_SHALLOWWATERVORTEX_PERIODIC
+    this->set_periodic_boundary(
+      1,
+      2, tri);
+#endif
     this->set_wall_boundary(0);
   }
 } // namespace ICBC

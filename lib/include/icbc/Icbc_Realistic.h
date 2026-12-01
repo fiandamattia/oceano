@@ -348,7 +348,8 @@ namespace ICBC
     BcRealistic(IO::ParameterHandler &prm);
     ~BcRealistic() = default;
 
-    void set_boundary_conditions() override;
+    void set_boundary_conditions(
+      parallel::distributed::Triangulation<dim> &/*tri*/) override;
 
   private:
     ParameterHandler &prm;
@@ -360,7 +361,8 @@ namespace ICBC
   {}
 
   template <int dim, int n_vars>
-  void BcRealistic<dim, n_vars>::set_boundary_conditions()
+  void BcRealistic<dim, n_vars>::set_boundary_conditions(
+    parallel::distributed::Triangulation<dim> &/*tri*/)
   {
     std::map<types::boundary_id,
              std::pair<std::string, std::vector<std::string>>> boundaryId;

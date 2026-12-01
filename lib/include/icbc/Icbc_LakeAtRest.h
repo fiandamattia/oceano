@@ -221,14 +221,16 @@ namespace ICBC
     {}
     ~BcLakeAtRest() = default;
 
-    void set_boundary_conditions() override;
+    void set_boundary_conditions(
+      parallel::distributed::Triangulation<dim> &/*tri*/) override;
 
   private:
     ParameterHandler &prm;
   };
 
   template <int dim, int n_vars>
-  void BcLakeAtRest<dim, n_vars>::set_boundary_conditions()
+  void BcLakeAtRest<dim, n_vars>::set_boundary_conditions(
+    parallel::distributed::Triangulation<dim> &/*tri*/)
   {
     this->set_wall_boundary(0);
 #if defined ICBC_LAKEATREST_WATERATRESTWET || defined ICBC_LAKEATREST_WATERATRESTDRY

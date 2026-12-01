@@ -224,14 +224,16 @@ namespace ICBC
     {}
     ~BcThackerOscillations2d() = default;
 
-    void set_boundary_conditions() override;
+    void set_boundary_conditions(
+      parallel::distributed::Triangulation<dim> &/*tri*/) override;
 
   private:
     ParameterHandler &prm;
   };
 
   template <int dim, int n_vars>
-  void BcThackerOscillations2d<dim, n_vars>::set_boundary_conditions()
+  void BcThackerOscillations2d<dim, n_vars>::set_boundary_conditions(
+    parallel::distributed::Triangulation<dim> &/*tri*/)
   {
     this->set_wall_boundary(0);
   }

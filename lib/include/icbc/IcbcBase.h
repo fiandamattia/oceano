@@ -22,6 +22,7 @@
 #include <deal.II/base/conditional_ostream.h>
 #include <deal.II/base/utilities.h>
 #include <deal.II/base/function.h>
+#include <deal.II/grid/grid_tools.h>
 
 /**
  * Namespace containing the initial and boundary conditions.
@@ -103,6 +104,7 @@ namespace ICBC
     // a function to impose the boundary condition. Imposing the normal velocity at 0 (no passage) resulting
     // in a normal inverted velocity.
     std::set<types::boundary_id>   wall_boundaries;
+    std::set<types::boundary_id>   periodic_boundaries;
 
     std::unique_ptr<Function<dim>> problem_data; // problem_data is a pointer to a Function, representing the problem data
                                                  // such as bathymetry, friction, wind, etc.
@@ -147,20 +149,26 @@ namespace ICBC
       const types::boundary_id       boundary_id,
       std::unique_ptr<Function<dim>> outflow_function);
 
-    void set_wall_boundary(const types::boundary_id boundary_id);
+    void set_wall_boundary(
+      const types::boundary_id boundary_id);
+
+    void set_periodic_boundary(
+      const types::boundary_id       boundary_id1,
+      const types::boundary_id       boundary_id2,
+      parallel::distributed::Triangulation<dim> &tri);
 
     void set_problem_data(std::unique_ptr<Function<dim>> problem_data);
 
-    // The next member composes the different boundary conditions for each test case.
-    // It is overridden by the derived classes specific to each test case.
-    // In the boundary condition function the user defines the
-    // composition of the boundary, that is for each boundary id a boundary condition
-    // among the members defined above must be provided.
-
-    // Meaning that the user will define via an object set_boundary_conditions() the boundary conditions for each boundary id
-    // the function itself is virtual and it is overridden in the derived classes, so if it's not overridden
-    // it will print the written error message.
-    virtual void set_boundary_conditions()
+    // Composes the boundary conditions for a test case.
+    // Each derived class overrides this member for its specific test case.
+    // For each boundary id, the user assigns one of the boundary
+    // conditions defined above.
+    // The Triangulation argument is unrelated to the boundary conditions
+    // in most test cases; it is required only for a particular type,
+    // namely periodic boundary conditions, where the periodic faces of the
+    // triangulation must be matched.
+    virtual void set_boundary_conditions(
+      parallel::distributed::Triangulation<dim> &/*tri*/)
     {
       std::cout << "ERROR in set_boundary_conditions()"
             << "The function is not written in the icbc derived class"
@@ -171,7 +179,10 @@ namespace ICBC
 
 
 
-  // The checks added in each of the four function are used to
+  // The next functions fill the boundary maps or sets for each type of
+  // boundary and, additionally, perform specific operations such as
+  // for periodic boundaries.
+  // The checks added in each of the functions below are used to
   // ensure that boundary conditions are mutually exclusive on the various
   // parts of the boundary, i.e., that a user does not accidentally designate a
   // boundary as both an inflow and say a supercritical outflow boundary.
@@ -192,7 +203,10 @@ namespace ICBC
                     discharge_inflow_boundaries.end() &&
                 absorbing_outflow_boundaries.find(boundary_id) ==
                     absorbing_outflow_boundaries.end() &&
-                wall_boundaries.find(boundary_id) == wall_boundaries.end(),
+                wall_boundaries.find(boundary_id) ==
+                    wall_boundaries.end() &&
+                periodic_boundaries.find(boundary_id) ==
+                    periodic_boundaries.end(),
                 ExcMessage("You already set the boundary with id " +
                            std::to_string(static_cast<int>(boundary_id)) +
                            " to another type of boundary before now setting " +
@@ -219,7 +233,10 @@ namespace ICBC
                     discharge_inflow_boundaries.end() &&
                 absorbing_outflow_boundaries.find(boundary_id) ==
                     absorbing_outflow_boundaries.end() &&
-                wall_boundaries.find(boundary_id) == wall_boundaries.end(),
+                wall_boundaries.find(boundary_id) ==
+                    wall_boundaries.end() &&
+                periodic_boundaries.find(boundary_id) ==
+                    periodic_boundaries.end(),
                 ExcMessage("You already set the boundary with id " +
                            std::to_string(static_cast<int>(boundary_id)) +
                            " to another type of boundary before now setting " +
@@ -244,7 +261,10 @@ namespace ICBC
                     discharge_inflow_boundaries.end() &&
                 absorbing_outflow_boundaries.find(boundary_id) ==
                     absorbing_outflow_boundaries.end() &&
-                wall_boundaries.find(boundary_id) == wall_boundaries.end(),
+                wall_boundaries.find(boundary_id) ==
+                    wall_boundaries.end() &&
+                periodic_boundaries.find(boundary_id) ==
+                    periodic_boundaries.end(),
                 ExcMessage("You already set the boundary with id " +
                            std::to_string(static_cast<int>(boundary_id)) +
                            " to another type of boundary before now setting " +
@@ -269,11 +289,14 @@ namespace ICBC
                     height_inflow_boundaries.end() &&
                 absorbing_outflow_boundaries.find(boundary_id) ==
                     absorbing_outflow_boundaries.end() &&
-                wall_boundaries.find(boundary_id) == wall_boundaries.end(),
+                wall_boundaries.find(boundary_id) ==
+                    wall_boundaries.end() &&
+                periodic_boundaries.find(boundary_id) ==
+                    periodic_boundaries.end(),
                 ExcMessage("You already set the boundary with id " +
                            std::to_string(static_cast<int>(boundary_id)) +
                            " to another type of boundary before now setting " +
-                           "it as height inflow"));
+                           "it as discharge inflow"));
     AssertThrow(inflow_function->n_components == n_vars,
                 ExcMessage("Expected function with n_vars components"));
 
@@ -294,11 +317,14 @@ namespace ICBC
                     height_inflow_boundaries.end() &&
                 discharge_inflow_boundaries.find(boundary_id) ==
                     discharge_inflow_boundaries.end() &&
-                wall_boundaries.find(boundary_id) == wall_boundaries.end(),
+                wall_boundaries.find(boundary_id) ==
+                    wall_boundaries.end() &&
+                periodic_boundaries.find(boundary_id) ==
+                    periodic_boundaries.end(),
                 ExcMessage("You already set the boundary with id " +
                            std::to_string(static_cast<int>(boundary_id)) +
                            " to another type of boundary before now setting " +
-                           "it as supercritical outflow"));
+                           "it as absorbing outflow"));
     AssertThrow(outflow_function->n_components == n_vars,
                 ExcMessage("Expected function with n_vars components"));
 
@@ -319,7 +345,9 @@ namespace ICBC
                 discharge_inflow_boundaries.find(boundary_id) ==
                     discharge_inflow_boundaries.end() &&
                 absorbing_outflow_boundaries.find(boundary_id) ==
-                    absorbing_outflow_boundaries.end(),
+                    absorbing_outflow_boundaries.end() &&
+                periodic_boundaries.find(boundary_id) ==
+                    periodic_boundaries.end(),
                 ExcMessage("You already set the boundary with id " +
                            std::to_string(static_cast<int>(boundary_id)) +
                            " to another type of boundary before now setting " +
@@ -329,6 +357,71 @@ namespace ICBC
   }
 
   // problem_data is a case dependent function that contains the problem data, such as bathymetry, friction, wind, etc.
+
+  // Periodic boundaries require two steps. The first call
+  // `GridTools::collect_periodic_faces()` matches pair of periodic faces
+  // and stores the resulting pairs with the associated data in the dedicated
+  // vector `periodic_faces`. The 4th argument, the orientation of periodic
+  // faces, is kept fixed to 0, only periodicity in the x-axis is allowed.
+  // The second call then tells the triangulation about the desired
+  // periodicity and actually replaces matched boundary faces with inner
+  // faces.
+  template <int dim, int n_vars>
+  void BcBase<dim, n_vars>::set_periodic_boundary(
+    const types::boundary_id                   boundary_id1,
+    const types::boundary_id                   boundary_id2,
+    parallel::distributed::Triangulation<dim> &tri)
+  {
+    AssertThrow(supercritical_inflow_boundaries.find(boundary_id1) ==
+                    supercritical_inflow_boundaries.end() &&
+                supercritical_outflow_boundaries.find(boundary_id1) ==
+                    supercritical_outflow_boundaries.end() &&
+                height_inflow_boundaries.find(boundary_id1) ==
+                    height_inflow_boundaries.end() &&
+                discharge_inflow_boundaries.find(boundary_id1) ==
+                    discharge_inflow_boundaries.end() &&
+                absorbing_outflow_boundaries.find(boundary_id1) ==
+                    absorbing_outflow_boundaries.end() &&
+                wall_boundaries.find(boundary_id1) ==
+                    wall_boundaries.end(),
+                ExcMessage("You already set the boundary with id " +
+                           std::to_string(static_cast<int>(boundary_id1)) +
+                           " to another type of boundary before now setting " +
+                           "it as periodic boundary"));
+    AssertThrow(supercritical_inflow_boundaries.find(boundary_id2) ==
+                    supercritical_inflow_boundaries.end() &&
+                supercritical_outflow_boundaries.find(boundary_id2) ==
+                    supercritical_outflow_boundaries.end() &&
+                height_inflow_boundaries.find(boundary_id2) ==
+                    height_inflow_boundaries.end() &&
+                discharge_inflow_boundaries.find(boundary_id2) ==
+                    discharge_inflow_boundaries.end() &&
+                absorbing_outflow_boundaries.find(boundary_id2) ==
+                    absorbing_outflow_boundaries.end() &&
+                wall_boundaries.find(boundary_id2) ==
+                    wall_boundaries.end(),
+                ExcMessage("You already set the boundary with id " +
+                           std::to_string(static_cast<int>(boundary_id2)) +
+                           " to another type of boundary before now setting " +
+                           "it as periodic boundary"));
+
+    periodic_boundaries.insert(boundary_id1);
+    periodic_boundaries.insert(boundary_id2);
+
+    std::vector<GridTools::PeriodicFacePair<
+      typename parallel::distributed::Triangulation<dim>::cell_iterator>>
+      periodic_faces;
+
+    GridTools::collect_periodic_faces(tri,
+                                      boundary_id1,
+                                      boundary_id2,
+                                      0,
+                                      periodic_faces);
+
+    tri.add_periodicity(periodic_faces);
+  }
+
+
   // The next member composes all the external data that we need to solve the
   // problem. Problem data is case dependent; for this reason it appears inside
   // the `ICBC` namespace. The data in general depends on both time and space.

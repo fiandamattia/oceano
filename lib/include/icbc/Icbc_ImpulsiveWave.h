@@ -158,12 +158,14 @@ namespace ICBC
     BcImpulsiveWave(IO::ParameterHandler &/*prm*/){};
     ~BcImpulsiveWave() = default;
 
-    void set_boundary_conditions() override;
+    void set_boundary_conditions(
+      parallel::distributed::Triangulation<dim> &/*tri*/) override;
 
   };
 
   template <int dim, int n_vars>
-  void BcImpulsiveWave<dim, n_vars>::set_boundary_conditions()
+  void BcImpulsiveWave<dim, n_vars>::set_boundary_conditions(
+    parallel::distributed::Triangulation<dim> &/*tri*/)
   {
     this->set_wall_boundary(0);
   }

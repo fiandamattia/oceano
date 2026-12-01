@@ -650,13 +650,10 @@ namespace Problem
   // refinements, create the unknown numbering from the DoFHandler, and hand the
   // DoFHandler and Mapping objects to the initialization of the OceanoOperator.
   //
-  // Furthermore, the shallow water equations may have a source term, which contains bottom
-  // friction, wind stress ... Friction force, as other terms coming from
-  // boundary conditions, depends on an external and given data, e.g the friction coefficient.
-  // More in general these data may be spatially and time varying. Wind forcing or bathymetry
-  // can be other examples. Time and space functions are represented in deal.ii with a Function
-  // class. Here we set a pointer to Functions that defines such external data, both for
-  // the boundary conditions and for data associated to it.
+  // Furthermore, the shallow water equations must be complemented with boundary
+  // conditions, which are set immediately after the mesh creation. For deal.ii is
+  // important to apply the boundary conditions on the coarse mesh, and only afterwards,
+  // apply the refinenements.
   //
   // Initialize the finite element degree to the highest order available in the collection.
   // Without this operation, the lowest polynomial degree is selected by default,
@@ -690,13 +687,13 @@ namespace Problem
     pcout << "Initial number of cells: " << std::setw(8) << triangulation.n_global_active_cells()
           << std::endl;
 
+    oceano_operator.bc->set_boundary_conditions(triangulation);
+
     triangulation.refine_global(n_global_refinements);
 
     pcout << "Number of cells after global refinement: " << std::setw(8)
           << triangulation.n_global_active_cells() << std::endl;
     pcout.get_stream().imbue(s);
-
-    oceano_operator.bc->set_boundary_conditions();
 
     for (const auto &cell : dof_handler_height.active_cell_iterators())
       if (cell->is_locally_owned())

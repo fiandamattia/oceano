@@ -327,7 +327,8 @@ namespace ICBC
     BcChannelFlow(IO::ParameterHandler &prm);
     ~BcChannelFlow() = default;
 
-    void set_boundary_conditions() override;
+    void set_boundary_conditions(
+      parallel::distributed::Triangulation<dim> &/*tri*/) override;
 
   private:
     ParameterHandler &prm;
@@ -339,7 +340,8 @@ namespace ICBC
   {}
 
   template <int dim, int n_vars>
-  void BcChannelFlow<dim, n_vars>::set_boundary_conditions()
+  void BcChannelFlow<dim, n_vars>::set_boundary_conditions(
+    parallel::distributed::Triangulation<dim> &/*tri*/)
   {
     this->set_discharge_inflow_boundary(
       1, std::make_unique<BoundaryData<dim, n_vars>>());

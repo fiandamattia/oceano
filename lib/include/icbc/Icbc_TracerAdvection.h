@@ -191,14 +191,16 @@ namespace ICBC
     {}
     ~BcTracerAdvection() = default;
 
-    void set_boundary_conditions() override;
+    void set_boundary_conditions(
+      parallel::distributed::Triangulation<dim> &/*tri*/) override;
 
   private:
     ParameterHandler &prm;
   };
 
   template <int dim, int n_vars>
-  void BcTracerAdvection<dim, n_vars>::set_boundary_conditions()
+  void BcTracerAdvection<dim, n_vars>::set_boundary_conditions(
+    parallel::distributed::Triangulation<dim> &/*tri*/)
   {
     this->set_supercritical_inflow_boundary(
       1, std::make_unique<ExactSolution<dim, n_vars>>(0, prm));
