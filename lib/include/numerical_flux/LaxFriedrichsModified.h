@@ -200,9 +200,9 @@ template <int dim, typename Number>
 
 
     const auto lambda_m = std::abs(v_m * normal)
-      + std::sqrt(model.square_wavespeed(z_m, zb_m) * 0.); // maximum characteristic wave speed on the minus side of the face
+      + std::sqrt(model.square_wavespeed(z_m, zb_m)); // maximum characteristic wave speed on the minus side of the face
     const auto lambda_p = std::abs(v_p * normal)
-      + std::sqrt(model.square_wavespeed(z_p, zb_p) * 0.); // maximum characteristic wave speed on the plus side of the face
+      + std::sqrt(model.square_wavespeed(z_p, zb_p)); // maximum characteristic wave speed on the plus side of the face
 
     //const auto lambda_m = std::abs(v_m * normal); // maximum characteristic wave speed on the minus side of the face
     //const auto lambda_p = std::abs(v_p * normal); // maximum characteristic wave speed on the plus side of the face
@@ -236,9 +236,9 @@ template <int dim, typename Number>
     const auto v_p = model.velocity<dim>(z_p, q_p, zb_p); // velocity on the plus side of the face
 
     const auto lambda_m = std::abs(v_m * normal)
-      + std::sqrt(model.square_wavespeed(z_m, zb_m) * 0.); // maximum characteristic wave speed on the minus side of the face
+      + std::sqrt(model.square_wavespeed(z_m, zb_m)); // maximum characteristic wave speed on the minus side of the face
     const auto lambda_p = std::abs(v_p * normal)
-      + std::sqrt(model.square_wavespeed(z_p, zb_p) * 0.); // maximum characteristic wave speed on the plus side of the face
+      + std::sqrt(model.square_wavespeed(z_p, zb_p)); // maximum characteristic wave speed on the plus side of the face
 
     const auto lambda = std::max(lambda_p, lambda_m); // maximum characteristic wave speed across the interface
     const auto zb_star = std::min(zb_m, zb_p); // common bathymetry at the interface for hydrostatic reconstruction
@@ -300,9 +300,9 @@ template <int dim, typename Number>
     const auto v_p = model.velocity<dim>(z_p, q_p, zb_p); // velocity on the plus side of the face
 
     const auto lambda_m = std::abs(v_m * normal)
-      + std::sqrt(model.square_wavespeed(z_m, zb_m) * 0.); // maximum characteristic wave speed on the minus side of the face
+      + std::sqrt(model.square_wavespeed(z_m, zb_m)); // maximum characteristic wave speed on the minus side of the face
     const auto lambda_p = std::abs(v_p * normal)
-      + std::sqrt(model.square_wavespeed(z_p, zb_p) * 0.); // maximum characteristic wave speed on the plus side of the face
+      + std::sqrt(model.square_wavespeed(z_p, zb_p)); // maximum characteristic wave speed on the plus side of the face
 
     const auto lambda = std::max(lambda_p, lambda_m); // maximum characteristic wave speed across the interface
     const auto zb_star = std::min(zb_m, zb_p); // common bathymetry at the interface for hydrostatic reconstruction

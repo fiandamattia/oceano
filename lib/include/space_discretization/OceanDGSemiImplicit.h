@@ -2804,7 +2804,7 @@ template <int dim, int n_tra, int degree, int n_points_1d>
     const unsigned int n_stages = vec_ki_height.size()-1; // -1 because the code consider one stage more
     // Check whether the current RK stage requires an implicit solve,
     // i.e., whether the diagonal implicit coefficient dt * a_tilde_ll is nonzero.
-    // const bool is_last_stage_implicit = factor_matrix > 0.;
+    const bool is_last_stage_implicit = factor_matrix > 0.;
     // const bool is_last_stage_implicit = true;
     {
       // After updating the current time, we compute the current residuals.
@@ -2879,9 +2879,10 @@ template <int dim, int n_tra, int degree, int n_points_1d>
       // while m denotes the previous stages (m < l), whose contributions are already known.
       // Check whether we are at the final RK stage and whether it has no implicit
       // diagonal contribution (factor_matrix = dt * a_tilde_ll = 0).
-      // if (current_stage == n_stages-1 && !is_last_stage_implicit)
-      if(false)
+      if (current_stage == n_stages-1 && !is_last_stage_implicit)
+      //if(false)
         {
+          //std::cout << "Performing fully explicit RK stage." << std::endl;
           // Compute the DG residual G (non-stiff discharge operator) in the case of FULLY-EXPLICIT (even the friction)
           // Store G^(l) at index 2*current_stage+1.
           // Each RK stage uses two slots: one for G (non-stiff) and one for L (stiff).
@@ -2942,8 +2943,8 @@ template <int dim, int n_tra, int degree, int n_points_1d>
     {
       TimerOutput::Scope t(timer, "rk_stage hydro - inv mass + vec upd");
       // Fully explicit RK stage: no implicit solve is required, so we use a different code path.
-      // if (current_stage == n_stages-1 && !is_last_stage_implicit)
-      if(false)
+      if (current_stage == n_stages-1 && !is_last_stage_implicit)
+      // if(false)
         {          
           // As anticipated, If the last stage is explicit, we use a completely
           // different code path, as we do not have to invert any sparse matrix.
@@ -2979,35 +2980,20 @@ template <int dim, int n_tra, int degree, int n_points_1d>
           // For the GMRES test, this operation will be replaced by an iterative solve.
 
           
-          // solution_height.zero_out_ghost_values();
-          // data.cell_loop(
-          //  &Base::local_apply_inverse_mass_matrix_height,
-          //  static_cast<const Base *>(this),
-          //  solution_height,
-          //  vec_ki_height.front());
+          solution_height.zero_out_ghost_values();
+          data.cell_loop(
+          &Base::local_apply_inverse_mass_matrix_height,
+          static_cast<const Base *>(this),
+          solution_height,
+          vec_ki_height.front());
           
-
-          // Solve the free-surface equation using GMRES.
-          // For the current test, the operator reduces to the mass matrix.
-
-          solution_height.zero_out_ghost_values(); // mette a 0 i valori sulle celle ghost sugli altri processori
-
-          SolverControl solver_control(
-              1000,
-              1e-10 * vec_ki_height.front().l2_norm());
-            // 1e-10 * vec_ki_height.front().l2_norm()
-
-          SolverGMRES<LinearAlgebra::distributed::Vector<Number>>
-              gmres(solver_control);
-
-          gmres.solve(
-              *this,
-              solution_height,
-              vec_ki_height.front(),
-              PreconditionIdentity());
-
-          //std::cout << "GMRES iterations: "
-          //<< solver_control.last_step() << std::endl;
+          // Final explicit RK update: no Schur complement solve is required.
+          // The free-surface RHS has already been assembled by combining
+          // the weighted RK residuals with the mass contribution at time n.
+          //
+          // Apply the cellwise inverse mass operator to recover zeta^(n+1).
+          // This operator uses a local iterative procedure, including
+          // the wet/dry treatment, rather than a global GMRES solve.
 
           // Assemble the right-hand side of the discharge equation by accumulating
           // the RK stage residuals weighted by their corresponding coefficients.
@@ -3263,8 +3249,8 @@ template <int dim, int n_tra, int degree, int n_points_1d>
                 PreconditionIdentity());
           }
 
-          //std::cout << "GMRES iterations: "
-          //<< solver_control.last_step() << std::endl;
+          // std::cout << "GMRES iterations: "
+          // << solver_control.last_step() << std::endl;
 
           // The last step is the correction of the "star" discharge. With the
           // updated free surface at hand, we compute the pressure terms. For face
