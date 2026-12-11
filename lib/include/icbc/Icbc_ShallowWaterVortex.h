@@ -45,8 +45,8 @@ namespace ICBC
   // We use the vortex test to inspect the implementation of two different types of boundary
   // conditions for the channel. At the left/right ends we may impose either a supersonic
   // inflow/outflow or periodic boundary conditions.
-#define ICBC_SHALLOWWATERVORTEX_INFLOWOUTFLOW
-#undef  ICBC_SHALLOWWATERVORTEX_PERIODIC
+#undef  ICBC_SHALLOWWATERVORTEX_INFLOWOUTFLOW
+#define ICBC_SHALLOWWATERVORTEX_PERIODIC
   //
   // Additionally you can add a tracer which is initalized as a linear function
   // of $y$.
@@ -58,10 +58,11 @@ namespace ICBC
   // such as the undisturbed water depth and the free-strem velocity.
   // We choose a channel $[0,1]\times[0,2]$ with a depth of 10. The vortex have an
   // amplitude of 1 and a radius less than half of the channel width.
-  constexpr double h0      = 1.0;
-  constexpr double uoo     = 6.0;
+
+  constexpr double h0      = 1.0; //1.0;
+  constexpr double uoo     = 0.1; //0.1; //0.5; // 6.0;
   // the depth at the center:
-  constexpr double hmin    = 0.9;
+  constexpr double hmin    = 0.9; // 0.99; // 0.9;
   // the radius:
   constexpr double radius0 = 0.25;
 

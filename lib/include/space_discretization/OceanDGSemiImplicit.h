@@ -1714,6 +1714,7 @@ template <int dim, int n_tra, int degree, int n_points_1d>
                   //const auto speed_of_sound =
                   //  std::sqrt(model.square_wavespeed(zq, zb_q));
                   const auto speed_of_sound = 0.;
+                  
                   Tensor<1, dim, VectorizedArray<Number>> eigenvector;
                   for (unsigned int d = 0; d < dim; ++d)
                     eigenvector[d] = 1.;
@@ -2873,7 +2874,6 @@ template <int dim, int n_tra, int degree, int n_points_1d>
                       // [current_stage+1] get set to zero for initialization
                 MatrixFree<dim, Number>::DataAccessOnFaces::values, // Required face data access for the source vector (current_ri).
                 MatrixFree<dim, Number>::DataAccessOnFaces::values); // Required face data access for the destination vector (vec_ki_height).
-
 
       // 'current_stage' corresponds to the theoretical RK stage l (with zero-based indexing),
       // while m denotes the previous stages (m < l), whose contributions are already known.

@@ -182,33 +182,40 @@ namespace NumericalFlux
   //
   // A common bathymetry zb_star = min(zb_m, zb_p) is used to reconstruct
   // the water depths, discharges, and free-surface elevations.
-  
-template <int dim, typename Number>
-  inline DEAL_II_ALWAYS_INLINE //
-    Number
-    LaxFriedrichsModified::maximum_characteristic_wavespeed(
-      const Number                  z_m,
-      const Number                  z_p,
-      const Tensor<1, dim, Number> &q_m,
-      const Tensor<1, dim, Number> &q_p,
-      const Tensor<1, dim, Number> &normal,
-      const Number                  zb_m,
-      const Number                  zb_p) const
+
+  template <int dim, typename Number>
+  inline DEAL_II_ALWAYS_INLINE
+      Number
+      LaxFriedrichsModified::maximum_characteristic_wavespeed(
+          const Number z_m,
+          const Number z_p,
+          const Tensor<1, dim, Number> &q_m,
+          const Tensor<1, dim, Number> &q_p,
+          const Tensor<1, dim, Number> &normal,
+          const Number zb_m,
+          const Number zb_p) const
   {
-    const auto v_m = model.velocity<dim>(z_m, q_m, zb_m); // velocity on the minus side of the face
-    const auto v_p = model.velocity<dim>(z_p, q_p, zb_p); // velocity on the plus side of the face
+    const auto v_m = model.velocity<dim>(z_m, q_m, zb_m);
+    const auto v_p = model.velocity<dim>(z_p, q_p, zb_p);
 
+#if defined(SPACEDISCRETIZATION_SEMIIMPLICIT)
 
-    const auto lambda_m = std::abs(v_m * normal)
-      + std::sqrt(model.square_wavespeed(z_m, zb_m)); // maximum characteristic wave speed on the minus side of the face
-    const auto lambda_p = std::abs(v_p * normal)
-      + std::sqrt(model.square_wavespeed(z_p, zb_p)); // maximum characteristic wave speed on the plus side of the face
+    // Semi-implicit scheme: gravity waves are treated implicitly.
+    // Only the advective velocity contributes to Rusanov stabilization.
+    const auto lambda_m = std::abs(v_m * normal);
+    const auto lambda_p = std::abs(v_p * normal);
 
-    //const auto lambda_m = std::abs(v_m * normal); // maximum characteristic wave speed on the minus side of the face
-    //const auto lambda_p = std::abs(v_p * normal); // maximum characteristic wave speed on the plus side of the face
+#else
 
-    const auto lambda = std::max(lambda_p, lambda_m); // maximum characteristic wave speed across the interface
-    return lambda;
+    // Fully explicit (or implicit-friction) scheme:
+    // include both advective and gravity wave speeds.
+    const auto lambda_m = std::abs(v_m * normal) + std::sqrt(model.square_wavespeed(z_m, zb_m));
+
+    const auto lambda_p = std::abs(v_p * normal) + std::sqrt(model.square_wavespeed(z_p, zb_p));
+
+#endif
+
+    return std::max(lambda_m, lambda_p);
   }
 
   // Mathematically, the numerical flux projected onto the face normal is:
@@ -235,12 +242,10 @@ template <int dim, typename Number>
     const auto v_m = model.velocity<dim>(z_m, q_m, zb_m); // velocity on the minus side of the face
     const auto v_p = model.velocity<dim>(z_p, q_p, zb_p); // velocity on the plus side of the face
 
-    const auto lambda_m = std::abs(v_m * normal)
-      + std::sqrt(model.square_wavespeed(z_m, zb_m)); // maximum characteristic wave speed on the minus side of the face
-    const auto lambda_p = std::abs(v_p * normal)
-      + std::sqrt(model.square_wavespeed(z_p, zb_p)); // maximum characteristic wave speed on the plus side of the face
+    // Compute Rusanov stabilization according to the selected scheme.
+    const auto lambda = maximum_characteristic_wavespeed<dim>(
+      z_m, z_p, q_m, q_p, normal, zb_m, zb_p);
 
-    const auto lambda = std::max(lambda_p, lambda_m); // maximum characteristic wave speed across the interface
     const auto zb_star = std::min(zb_m, zb_p); // common bathymetry at the interface for hydrostatic reconstruction
 
     const auto flux_m = model.depth(z_m, zb_star) * v_m; // reconstructed discharge on the minus side of the face
@@ -299,12 +304,15 @@ template <int dim, typename Number>
     const auto v_m = model.velocity<dim>(z_m, q_m, zb_m); // velocity on the minus side of the face
     const auto v_p = model.velocity<dim>(z_p, q_p, zb_p); // velocity on the plus side of the face
 
-    const auto lambda_m = std::abs(v_m * normal)
-      + std::sqrt(model.square_wavespeed(z_m, zb_m)); // maximum characteristic wave speed on the minus side of the face
-    const auto lambda_p = std::abs(v_p * normal)
-      + std::sqrt(model.square_wavespeed(z_p, zb_p)); // maximum characteristic wave speed on the plus side of the face
-
-    const auto lambda = std::max(lambda_p, lambda_m); // maximum characteristic wave speed across the interface
+    // Compute Rusanov stabilization according to the selected scheme.
+    const auto lambda = maximum_characteristic_wavespeed<dim>(
+     z_m, z_p, q_m, q_p, normal, zb_m, zb_p);
+    
+    //const auto lambda_m = std::abs(v_m * normal) + std::sqrt(model.square_wavespeed(z_m, zb_m));
+    //const auto lambda_p = std::abs(v_p * normal) + std::sqrt(model.square_wavespeed(z_p, zb_p));
+    //const auto lambda = std::max(lambda_p, lambda_m);
+      
+    
     const auto zb_star = std::min(zb_m, zb_p); // common bathymetry at the interface for hydrostatic reconstruction
 
     const auto hu_m = model.depth(z_m, zb_star) * v_m; // reconstructed discharge on the minus side of the face

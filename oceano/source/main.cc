@@ -36,17 +36,17 @@
 
 // First come the numerics. The following preprocessor select the time integrator. For
 // now we have coded general explicit schemes that belong to the family of Runge-Kutta scheme.
-#define TIMEINTEGRATOR_EXPLICITRUNGEKUTTA
-#undef  TIMEINTEGRATOR_ADDITIVERUNGEKUTTA
+#undef TIMEINTEGRATOR_EXPLICITRUNGEKUTTA
+#define  TIMEINTEGRATOR_ADDITIVERUNGEKUTTA
 
 // Than it comes the space discretization based on Discontinuous Galerkin. Different
 // combinations are possible: an explicit scheme, a scheme with implicit friction or a
 // semi-implicit scheme. Note that the space discretization should match the time
 // discretization, e.g. the explicit space implementation must go with the explicit time
 // discretization:
-#define  SPACEDISCRETIZATION_EXPLICIT
+#undef SPACEDISCRETIZATION_EXPLICIT
 #undef SPACEDISCRETIZATION_IMPLICITFRICTION
-#undef  SPACEDISCRETIZATION_SEMIIMPLICIT
+#define  SPACEDISCRETIZATION_SEMIIMPLICIT
 // The numerical flux (Riemann solver) at the faces between cells. For this
 // program, we have implemented a modified variant of the Lax--Friedrichs
 // flux and the Harten--Lax--van Leer (HLL) flux:
@@ -56,8 +56,8 @@
 // We implement many test cases and a last generic class named as "Realistic".
 // Here the data are imported from external files and it can target any shallow
 // water simulation.
-#define  ICBC_IMPULSIVEWAVE
-#undef  ICBC_SHALLOWWATERVORTEX
+#undef  ICBC_IMPULSIVEWAVE
+#define  ICBC_SHALLOWWATERVORTEX
 #undef  ICBC_STOMMELGYRE
 #undef  ICBC_LAKEATREST
 #undef  ICBC_TRACERADVECTION
@@ -247,11 +247,11 @@ namespace Problem
   // is fast so a few iterations are enough, for wet cells the iterative method is basically
   // a Jacobi method that allows to go beyond first order mass lumping. Again a few iterations
   // are a good threshold beteween the error constant and computational efficiency:
-  constexpr unsigned int max_iteration_height = 15;
+  constexpr unsigned int max_iteration_height = 90;
   // Next off is the choice of the time integrator scheme: please check the time integrator
   // class to see the list of all possible time integrators:
 #if defined TIMEINTEGRATOR_EXPLICITRUNGEKUTTA
-  constexpr TimeIntegrator::ExplicitRungeKuttaScheme rk_scheme = TimeIntegrator::stage_4_order_4;
+  constexpr TimeIntegrator::ExplicitRungeKuttaScheme rk_scheme = TimeIntegrator::stage_3_order_2;
 #elif defined TIMEINTEGRATOR_ADDITIVERUNGEKUTTA
   constexpr TimeIntegrator::AdditiveRungeKuttaScheme rk_scheme = TimeIntegrator::stage_3_order_2;
 #endif
@@ -1567,12 +1567,10 @@ namespace Problem
           std::min(min_vertex_distance, cell->minimum_vertex_distance());
     min_vertex_distance =
       Utilities::MPI::min(min_vertex_distance, MPI_COMM_WORLD);
-
-    //time_step = courant_number  /
-    //  oceano_operator.compute_cell_transport_speed(solution_height,
-    //                                               solution_discharge);
     
-    const double dt_initial = 0.050;
+    // Compute the initial time step size.
+    
+    const double dt_initial = 1000;
 
     double transport_speed = oceano_operator.compute_cell_transport_speed(solution_height,
                                                                             solution_discharge);
@@ -1619,26 +1617,39 @@ namespace Problem
     // we summarize the computation by printing some statistics, which is
     // mostly done by the TimerOutput::print_wall_time_statistics() function.
     unsigned int timestep_number = 0;
-
-    while (time < final_time - 1e-12)
+    unsigned int next_solution_number = 1; // counter for the solution output 
+    while (time < final_time)
       {
         ++timestep_number;
 
-        // if (timestep_number % 5 == 0)
         if (timestep_number > 1)
-          //time_step =
-          //  courant_number /
-          //  Utilities::truncate_to_n_digits(
-          //      oceano_operator.compute_cell_transport_speed(solution_height,
-          //                                                   solution_discharge), 3);
           {
           transport_speed = Utilities::truncate_to_n_digits(oceano_operator.compute_cell_transport_speed(solution_height,
                                                                             solution_discharge), 3);
 
           //dt_max = dt_initial * timestep_number / 10.0;
-          dt_max = 100;
+          // dt_max = 100;
+
           time_step = std::min(courant_number / transport_speed, dt_max);
           }
+        // Compute the time at which the next output is required. 
+        const double output_tick = postprocessor.solution_tick * next_solution_number;
+        // Compute the time step to reach the solution tick required for output.
+        const double dt_to_output = output_tick - time;
+        const double dt_to_final = final_time - time;
+        // The time step is the minimum between the time step computed by the CFL condition and
+        // the time step to reach the next output tick and the final time.
+        time_step = std::min(time_step, std::min(dt_to_output, dt_to_final));
+        
+        const double tolerance =
+            32.0 * std::numeric_limits<double>::epsilon() *
+            std::max({1.0, std::abs(output_tick), std::abs(final_time)});
+
+        const bool output_step =
+            std::abs((time + time_step) - output_tick) <= tolerance;
+
+        const bool final_step =
+            std::abs((time + time_step) - final_time) <= tolerance;
 
         {
           TimerOutput::Scope t(timer, "rk time stepping total");
@@ -1662,6 +1673,13 @@ namespace Problem
         }
 
         time += time_step;
+
+        // Avoid floating-point accumulation errors at scheduled times.
+        if (output_step)
+            time = next_solution_number * postprocessor.solution_tick;
+
+        if (final_step)
+            time = final_time;
 
         if (static_cast<int>(time / hp_tuner.redegree_tick) !=
              static_cast<int>((time - time_step) / hp_tuner.redegree_tick))
@@ -1694,11 +1712,14 @@ namespace Problem
 
             postprocessor.do_reinit_data = true;
           }
-
+        
+        postprocessor.do_solution = output_step || final_step;
+        /*
         postprocessor.do_solution =
           (static_cast<int>(time / postprocessor.solution_tick) !=
              static_cast<int>((time - time_step) / postprocessor.solution_tick) ||
                time >= final_time - 1e-12);
+        */
         postprocessor.do_pointHistory =
           (static_cast<int>(time / postprocessor.pointHistory_tick) !=
              static_cast<int>((time - time_step) / postprocessor.pointHistory_tick));
@@ -1707,10 +1728,18 @@ namespace Problem
 #endif
         if (postprocessor.do_solution || postprocessor.do_pointHistory)
           {
+            /*
             output_results(
               postprocessor,
               static_cast<unsigned int>(std::round(time / postprocessor.solution_tick)),
               postprocess_velocity);
+            */
+            output_results(
+              postprocessor,
+              next_solution_number,
+              postprocess_velocity);
+            if (output_step)
+              ++next_solution_number;
           }
       }
 
