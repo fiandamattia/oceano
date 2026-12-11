@@ -202,9 +202,10 @@ namespace NumericalFlux
 
     // Semi-implicit scheme: gravity waves are treated implicitly.
     // Only the advective velocity contributes to Rusanov stabilization.
-    const auto lambda_m = std::abs(v_m * normal);
-    const auto lambda_p = std::abs(v_p * normal);
-
+    const auto lambda_m = std::abs(v_m * normal) + std::sqrt(model.square_wavespeed(z_m, zb_m));
+    const auto lambda_p = std::abs(v_p * normal) + std::sqrt(model.square_wavespeed(z_p, zb_p));
+    //const auto lambda_m = v_m.norm();
+    //const auto lambda_p = v_p.norm();
 #else
 
     // Fully explicit (or implicit-friction) scheme:

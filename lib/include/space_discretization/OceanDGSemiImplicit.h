@@ -1711,9 +1711,9 @@ template <int dim, int n_tra, int degree, int n_points_1d>
                     convective_limit =
                       std::max(convective_limit, std::abs(convective_speed[d]));
 
-                  //const auto speed_of_sound =
-                  //  std::sqrt(model.square_wavespeed(zq, zb_q));
-                  const auto speed_of_sound = 0.;
+                  const auto speed_of_sound =
+                    std::sqrt(model.square_wavespeed(zq, zb_q));
+                  //const auto speed_of_sound = 0.;
                   
                   Tensor<1, dim, VectorizedArray<Number>> eigenvector;
                   for (unsigned int d = 0; d < dim; ++d)
