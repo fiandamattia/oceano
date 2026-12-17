@@ -202,10 +202,24 @@ namespace NumericalFlux
 
     // Semi-implicit scheme: gravity waves are treated implicitly.
     // Only the advective velocity contributes to Rusanov stabilization.
+    //const auto lambda_m = std::abs(v_m * normal);
+    //const auto lambda_p = std::abs(v_p * normal);
+
+    /*
+    const auto lambda_m =
+    std::abs(v_m * normal)
+    + std::abs(normal[1]) *
+      std::sqrt(model.square_wavespeed(z_m, zb_m));
+
+    const auto lambda_p =
+    std::abs(v_p * normal)
+    + std::abs(normal[1]) *
+      std::sqrt(model.square_wavespeed(z_p, zb_p));
+    */
     const auto lambda_m = std::abs(v_m * normal) + std::sqrt(model.square_wavespeed(z_m, zb_m));
     const auto lambda_p = std::abs(v_p * normal) + std::sqrt(model.square_wavespeed(z_p, zb_p));
-    //const auto lambda_m = v_m.norm();
-    //const auto lambda_p = v_p.norm();
+    //const auto lambda_m = std::sqrt(model.square_wavespeed(z_m, zb_m));
+    //const auto lambda_p = std::sqrt(model.square_wavespeed(z_p, zb_p));
 #else
 
     // Fully explicit (or implicit-friction) scheme:
@@ -306,12 +320,12 @@ namespace NumericalFlux
     const auto v_p = model.velocity<dim>(z_p, q_p, zb_p); // velocity on the plus side of the face
 
     // Compute Rusanov stabilization according to the selected scheme.
-    const auto lambda = maximum_characteristic_wavespeed<dim>(
-     z_m, z_p, q_m, q_p, normal, zb_m, zb_p);
+    //const auto lambda = maximum_characteristic_wavespeed<dim>(
+    // z_m, z_p, q_m, q_p, normal, zb_m, zb_p);
     
-    //const auto lambda_m = std::abs(v_m * normal) + std::sqrt(model.square_wavespeed(z_m, zb_m));
-    //const auto lambda_p = std::abs(v_p * normal) + std::sqrt(model.square_wavespeed(z_p, zb_p));
-    //const auto lambda = std::max(lambda_p, lambda_m);
+    const auto lambda_m = std::abs(v_m * normal);
+    const auto lambda_p = std::abs(v_p * normal);
+    const auto lambda = std::max(lambda_m, lambda_p);
       
     
     const auto zb_star = std::min(zb_m, zb_p); // common bathymetry at the interface for hydrostatic reconstruction

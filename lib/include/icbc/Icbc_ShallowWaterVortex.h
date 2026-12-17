@@ -46,7 +46,8 @@ namespace ICBC
   // conditions for the channel. At the left/right ends we may impose either a supersonic
   // inflow/outflow or periodic boundary conditions.
 #undef  ICBC_SHALLOWWATERVORTEX_INFLOWOUTFLOW
-#define ICBC_SHALLOWWATERVORTEX_PERIODIC
+#undef ICBC_SHALLOWWATERVORTEX_PERIODIC
+#define ICBC_SHALLOWWATERVORTEX_WALL
   //
   // Additionally you can add a tracer which is initalized as a linear function
   // of $y$.
@@ -60,11 +61,11 @@ namespace ICBC
   // amplitude of 1 and a radius less than half of the channel width.
 
   constexpr double h0      = 1.0; //1.0;
-  constexpr double uoo     = 0.1; //0.1; //0.5; // 6.0;
+  constexpr double uoo     = 0.0; //0.1; //0.5; // 6.0;
   // the depth at the center:
   constexpr double hmin    = 0.9; // 0.99; // 0.9;
   // the radius:
-  constexpr double radius0 = 0.25;
+  constexpr double radius0 = 3.0; // 0.25;
 
 
 
@@ -152,9 +153,10 @@ namespace ICBC
     Assert(dim == 2, ExcNotImplemented());
 
     Point<dim> x0;
-    x0[0] = 0.5 + uoo *t;
-    x0[1] = 0.5;
-
+    //x0[0] = 0.5 + uoo *t;
+    //x0[1] = 0.5;
+    x0[0] = 0.0 + uoo *t;
+    x0[1] = 0.0;
 #if defined ICBC_SHALLOWWATERVORTEX_REGULARITYP1
     const unsigned int p = 1;
 #elif defined ICBC_SHALLOWWATERVORTEX_REGULARITYP2
@@ -282,6 +284,9 @@ namespace ICBC
     this->set_periodic_boundary(
       1,
       2, tri);
+#elif defined ICBC_SHALLOWWATERVORTEX_WALL
+    this->set_wall_boundary(1);
+    this->set_wall_boundary(2);
 #endif
     this->set_wall_boundary(0);
   }

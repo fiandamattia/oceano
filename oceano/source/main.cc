@@ -36,7 +36,7 @@
 
 // First come the numerics. The following preprocessor select the time integrator. For
 // now we have coded general explicit schemes that belong to the family of Runge-Kutta scheme.
-#undef TIMEINTEGRATOR_EXPLICITRUNGEKUTTA
+#undef  TIMEINTEGRATOR_EXPLICITRUNGEKUTTA
 #define  TIMEINTEGRATOR_ADDITIVERUNGEKUTTA
 
 // Than it comes the space discretization based on Discontinuous Galerkin. Different
@@ -44,7 +44,7 @@
 // semi-implicit scheme. Note that the space discretization should match the time
 // discretization, e.g. the explicit space implementation must go with the explicit time
 // discretization:
-#undef SPACEDISCRETIZATION_EXPLICIT
+#undef  SPACEDISCRETIZATION_EXPLICIT
 #undef SPACEDISCRETIZATION_IMPLICITFRICTION
 #define  SPACEDISCRETIZATION_SEMIIMPLICIT
 // The numerical flux (Riemann solver) at the faces between cells. For this
@@ -251,7 +251,7 @@ namespace Problem
   // Next off is the choice of the time integrator scheme: please check the time integrator
   // class to see the list of all possible time integrators:
 #if defined TIMEINTEGRATOR_EXPLICITRUNGEKUTTA
-  constexpr TimeIntegrator::ExplicitRungeKuttaScheme rk_scheme = TimeIntegrator::stage_3_order_2;
+  constexpr TimeIntegrator::ExplicitRungeKuttaScheme rk_scheme = TimeIntegrator::stage_4_order_4;
 #elif defined TIMEINTEGRATOR_ADDITIVERUNGEKUTTA
   constexpr TimeIntegrator::AdditiveRungeKuttaScheme rk_scheme = TimeIntegrator::stage_3_order_2;
 #endif
@@ -1570,7 +1570,7 @@ namespace Problem
     
     // Compute the initial time step size.
     
-    const double dt_initial = 1000;
+    const double dt_initial = 75;
 
     double transport_speed = oceano_operator.compute_cell_transport_speed(solution_height,
                                                                             solution_discharge);
@@ -1628,7 +1628,7 @@ namespace Problem
                                                                             solution_discharge), 3);
 
           //dt_max = dt_initial * timestep_number / 10.0;
-          // dt_max = 100;
+          dt_max = 100;
 
           time_step = std::min(courant_number / transport_speed, dt_max);
           }
